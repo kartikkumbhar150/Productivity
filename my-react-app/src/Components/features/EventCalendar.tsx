@@ -2,36 +2,35 @@ import React, { useState, useEffect } from 'react';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
 import { Clock, Plus, X } from 'lucide-react';
 
+const API_URL = 'http://localhost:3001/api';
+
 interface CalendarEvent {
-  id: string;
-  date: string;
+  id: number;
   title: string;
+  date: string;
   time: string;
 }
 
 const EventCalendar: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [events, setEvents] = useState<CalendarEvent[]>(() => {
-    const saved = localStorage.getItem('dashboard-events');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return [];
-      }
-    }
-    const today = format(new Date(), 'yyyy-MM-dd');
-    return [
-      { id: '1', date: today, title: 'Team Standup', time: '10:00' },
-      { id: '2', date: today, title: 'Client Meeting', time: '14:00' },
-    ];
-  });
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [newTitle, setNewTitle] = useState('');
   const [newTime, setNewTime] = useState('');
+  const [loading, setLoading] = useState(true);
 
+  // Fetch all events from API
   useEffect(() => {
-    localStorage.setItem('dashboard-events', JSON.stringify(events));
-  }, [events]);
+    fetch(`${API_URL}/events`)
+      .then((res) => res.json())
+      .then((data) => {
+        setEvents(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch events:', err);
+        setLoading(false);
+      });
+  }, []);
 
   const generateWeekDays = () => {
     const start = startOfWeek(selectedDate, { weekStartsOn: 1 });
@@ -40,21 +39,34 @@ const EventCalendar: React.FC = () => {
 
   const days = generateWeekDays();
   const selectedKey = format(selectedDate, 'yyyy-MM-dd');
-  const selectedEvents = events.filter((e) => e.date === selectedKey);
+  const selectedEvents = events.filter((e) => e.date && e.date.substring(0, 10) === selectedKey);
 
-  const addEvent = (e: React.FormEvent) => {
+  const addEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newTime.trim()) return;
-    setEvents([
-      ...events,
-      { id: Date.now().toString(), date: selectedKey, title: newTitle.trim(), time: newTime },
-    ]);
-    setNewTitle('');
-    setNewTime('');
+
+    try {
+      const res = await fetch(`${API_URL}/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newTitle.trim(), date: selectedKey, time: newTime }),
+      });
+      const created = await res.json();
+      setEvents([...events, created]);
+      setNewTitle('');
+      setNewTime('');
+    } catch (err) {
+      console.error('Failed to add event:', err);
+    }
   };
 
-  const removeEvent = (id: string) => {
-    setEvents(events.filter((e) => e.id !== id));
+  const removeEvent = async (id: number) => {
+    try {
+      await fetch(`${API_URL}/events/${id}`, { method: 'DELETE' });
+      setEvents(events.filter((e) => e.id !== id));
+    } catch (err) {
+      console.error('Failed to delete event:', err);
+    }
   };
 
   const formatTime = (t: string) => {
@@ -75,7 +87,7 @@ const EventCalendar: React.FC = () => {
         {days.map((day) => {
           const isSelected = isSameDay(day, selectedDate);
           const dayKey = format(day, 'yyyy-MM-dd');
-          const hasEvents = events.some((e) => e.date === dayKey);
+          const hasEvents = events.some((e) => e.date && e.date.substring(0, 10) === dayKey);
           const isToday = isSameDay(day, new Date());
           return (
             <button
@@ -112,7 +124,9 @@ const EventCalendar: React.FC = () => {
         </form>
 
         <div className="event-list">
-          {selectedEvents.length > 0 ? (
+          {loading ? (
+            <div className="empty-state">Loading events...</div>
+          ) : selectedEvents.length > 0 ? (
             selectedEvents.map((ev) => (
               <div key={ev.id} className="event-item">
                 <div className="event-color-bar"></div>

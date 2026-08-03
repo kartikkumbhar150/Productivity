@@ -1,51 +1,68 @@
 import React, { useState, useEffect } from 'react';
 import { Check, Trash2, Plus } from 'lucide-react';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+
 interface Task {
-  id: string;
+  id: number;
   text: string;
   completed: boolean;
 }
 
 const TaskList: React.FC = () => {
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const saved = localStorage.getItem('dashboard-tasks');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return [];
-      }
-    }
-    return [
-      { id: '1', text: 'Review project requirements', completed: true },
-      { id: '2', text: 'Design database schema', completed: false },
-      { id: '3', text: 'Setup CI/CD pipeline', completed: false },
-      { id: '4', text: 'Write unit tests for auth module', completed: false },
-    ];
-  });
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [newTask, setNewTask] = useState('');
+  const [loading, setLoading] = useState(true);
 
+  // Fetch tasks from API
   useEffect(() => {
-    localStorage.setItem('dashboard-tasks', JSON.stringify(tasks));
-  }, [tasks]);
+    fetch(`${API_URL}/tasks`)
+      .then((res) => res.json())
+      .then((data) => {
+        setTasks(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch tasks:', err);
+        setLoading(false);
+      });
+  }, []);
 
-  const addTask = (e: React.FormEvent) => {
+  const addTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTask.trim()) return;
-    setTasks([
-      { id: Date.now().toString(), text: newTask.trim(), completed: false },
-      ...tasks,
-    ]);
-    setNewTask('');
+
+    try {
+      const res = await fetch(`${API_URL}/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: newTask.trim() }),
+      });
+      const created = await res.json();
+      setTasks([created, ...tasks]);
+      setNewTask('');
+    } catch (err) {
+      console.error('Failed to add task:', err);
+    }
   };
 
-  const toggleTask = (id: string) => {
-    setTasks(tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
+  const toggleTask = async (id: number) => {
+    try {
+      const res = await fetch(`${API_URL}/tasks/${id}`, { method: 'PATCH' });
+      const updated = await res.json();
+      setTasks(tasks.map((t) => (t.id === id ? updated : t)));
+    } catch (err) {
+      console.error('Failed to toggle task:', err);
+    }
   };
 
-  const deleteTask = (id: string) => {
-    setTasks(tasks.filter((t) => t.id !== id));
+  const deleteTask = async (id: number) => {
+    try {
+      await fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE' });
+      setTasks(tasks.filter((t) => t.id !== id));
+    } catch (err) {
+      console.error('Failed to delete task:', err);
+    }
   };
 
   const pending = tasks.filter((t) => !t.completed).length;
@@ -74,22 +91,25 @@ const TaskList: React.FC = () => {
       </form>
 
       <ul className="task-list">
-        {tasks.map((task) => (
-          <li key={task.id} className={`task-item ${task.completed ? 'completed' : ''}`}>
-            <button
-              className={`checkbox ${task.completed ? 'checked' : ''}`}
-              onClick={() => toggleTask(task.id)}
-            >
-              {task.completed && <Check size={14} />}
-            </button>
-            <span className="task-text">{task.text}</span>
-            <button className="delete-btn" onClick={() => deleteTask(task.id)}>
-              <Trash2 size={15} />
-            </button>
-          </li>
-        ))}
-        {tasks.length === 0 && (
+        {loading ? (
+          <div className="empty-state">Loading tasks...</div>
+        ) : tasks.length === 0 ? (
           <div className="empty-state">No tasks yet — add one above!</div>
+        ) : (
+          tasks.map((task) => (
+            <li key={task.id} className={`task-item ${task.completed ? 'completed' : ''}`}>
+              <button
+                className={`checkbox ${task.completed ? 'checked' : ''}`}
+                onClick={() => toggleTask(task.id)}
+              >
+                {task.completed && <Check size={14} />}
+              </button>
+              <span className="task-text">{task.text}</span>
+              <button className="delete-btn" onClick={() => deleteTask(task.id)}>
+                <Trash2 size={15} />
+              </button>
+            </li>
+          ))
         )}
       </ul>
     </div>
