@@ -23,17 +23,22 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// Start server
-async function start() {
-  try {
-    await migrate();
-    app.listen(PORT, () => {
-      console.log(`🚀 Server running on http://localhost:${PORT}`);
-    });
-  } catch (err) {
-    console.error('Failed to start server:', err);
-    process.exit(1);
-  }
-}
+// Export the app for Vercel serverless
+export default app;
 
-start();
+// Start server locally (Vercel will ignore this and use the exported app directly)
+if (process.env.NODE_ENV !== 'production') {
+  async function start() {
+    try {
+      await migrate();
+      app.listen(PORT, () => {
+        console.log(`🚀 Server running on http://localhost:${PORT}`);
+      });
+    } catch (err) {
+      console.error('Failed to start server:', err);
+      process.exit(1);
+    }
+  }
+
+  start();
+}
